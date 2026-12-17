@@ -24,7 +24,7 @@ body{background:radial-gradient(ellipse at 50% 18%,#fff8e9 0,#f1e4d5 48%,#e9d9c9
     <div class="effects" id="effects" aria-hidden="true"></div>
   </section>
   <div class="envelope" id="envelope" hidden><button class="envelope-button" id="openCard" type="button" aria-label="拆开新年信封"><span class="env-back"></span><span class="env-pocket"></span><span class="env-flap"></span><span class="env-seal">羊</span><span class="env-note">寄给 2027 的你</span></button><span class="env-caption">轻触信封 · 开启好运</span></div>
-  </div><div class="statusline"><span id="count">已点亮 0 / 36 份好运</span><button id="resetInk" type="button">还原笔迹</button></div>
+  </div><div class="statusline"><span id="count">已点亮 0 / 36 份好运</span><button id="feedbackToggle" type="button" hidden aria-label="触感反馈"></button><button id="resetInk" type="button">还原笔迹</button></div>
   <p class="wish" id="wish" role="status" aria-live="polite">点点小羊或手写祝福，接收一份新年好运。</p><p class="subhint">点击原画文字换色、弹跳 · 小羊也会蹦起来</p>
   <div class="actions">
     <button class="action" id="random" type="button"><span aria-hidden="true">✧</span> 抽一份祝福</button>
@@ -88,7 +88,7 @@ function animateLayer(label){const item=layers.get(label);if(!item)return;const 
 for(const [index,[label,x,y,w,h,kind,clean,sprite]] of zones.entries()){
  const patch=new Image();patch.className='inkpatch';patch.alt='';patch.setAttribute('aria-hidden','true');patch.src=clean;place(patch,x,y,w,h);
  const piece=document.createElement('span');piece.className='piece '+kind;piece.setAttribute('aria-hidden','true');piece.style.setProperty('--sprite','url("'+sprite+'")');place(piece,x,y,w,h);
- const b=document.createElement('button');b.type='button';b.className='hit';b.setAttribute('aria-label',label+'，点击变色弹跳');if(kind==='sheep')b.dataset.sheep='true';place(b,x,y,w,h);if(label==='2027')b.style.clipPath='polygon(0 27%,42% 17%,70% 12%,70% 0,100% 0,95% 30%,83% 52%,83% 100%,60% 100%,60% 82%,71% 78%,75% 48%,0 60%)';
+ const b=document.createElement('button');b.type='button';b.className='hit';if(label==='2027')b.dataset.fireworks='true';b.setAttribute('aria-label',label+'，点击变色弹跳');if(kind==='sheep')b.dataset.sheep='true';place(b,x,y,w,h);if(label==='2027')b.style.clipPath='polygon(0 27%,42% 17%,70% 12%,70% 0,100% 0,95% 30%,83% 52%,83% 100%,60% 100%,60% 82%,71% 78%,75% 48%,0 60%)';
  b.addEventListener('click',e=>{e.stopPropagation();animateLayer(label);const cx=(x+w/2)/WIDTH*100,cy=(y+h/2)/HEIGHT*100;if(label==='2027'){celebrate(cx,cy);return}receive(label,cx,cy)});stage.append(patch,piece,b);layers.set(label,{piece,patch,kind,n:0,index});
 }
 const scene=document.getElementById('scene'), envelope=document.getElementById('envelope'), openCard=document.getElementById('openCard');let openTimer;
@@ -103,6 +103,52 @@ document.getElementById('celebrate').addEventListener('click',()=>{ensureOpen();
 async function exportCard(){save.disabled=true;try{if(!art.complete||!art.naturalWidth)await art.decode();const binary=atob(art.src.split(',')[1]);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);const blob=new Blob([bytes],{type:'image/png'});const file=new File([blob],'2027羊年贺卡_高清版.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){try{await navigator.share({files:[file]});wish.textContent='贺卡已交给系统分享面板。';return}catch(e){if(e.name==='AbortError')return}}
 const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);wish.textContent='已发起 PNG 下载；手机也可长按图片保存。';if(!preview.querySelector('img')){const copy=new Image();copy.alt='可长按保存的贺卡';copy.src=art.src;preview.append(copy)}preview.classList.add('show');}catch(e){wish.textContent='导出未完成，请长按贺卡保存图片。';if(!preview.querySelector('img')){const copy=new Image();copy.alt='可长按保存的贺卡';copy.src=art.src;preview.append(copy)}preview.classList.add('show')}finally{save.disabled=false}}
 save.addEventListener('click',exportCard);
+
+// Native vibration where available. Older iOS Safari can give a single switch tap.
+const feedbackToggle=document.getElementById('feedbackToggle');
+const nativeVibration=typeof navigator.vibrate==='function';
+const switchInput=document.createElement('input');
+const switchLabel=document.createElement('label');
+const iosSwitch=!nativeVibration && 'switch' in switchInput && /iPhone|iPad|iPod/.test(navigator.userAgent);
+if(iosSwitch){
+  switchInput.type='checkbox';
+  switchInput.setAttribute('switch','');
+  switchInput.tabIndex=-1;
+  switchLabel.setAttribute('aria-hidden','true');
+  switchLabel.style.cssText='position:fixed;left:-100px;top:0;pointer-events:none;opacity:0';
+  switchLabel.append(switchInput);
+  document.body.append(switchLabel);
+}
+let feedbackOn=true;
+try{feedbackOn=localStorage.getItem('card2027.feedback')!=='off'}catch{}
+function renderFeedback(){
+  feedbackToggle.textContent=feedbackOn?'触感已开':'触感已关';
+  feedbackToggle.setAttribute('aria-pressed',String(feedbackOn));
+}
+function pulse(pattern){
+  if(!feedbackOn)return;
+  try{
+    if(nativeVibration)navigator.vibrate(pattern);
+    else if(iosSwitch)switchLabel.click();
+  }catch{}
+}
+feedbackToggle.hidden=!(nativeVibration||iosSwitch);
+renderFeedback();
+feedbackToggle.addEventListener('click',()=>{
+  feedbackOn=!feedbackOn;
+  renderFeedback();
+  try{localStorage.setItem('card2027.feedback',feedbackOn?'on':'off')}catch{}
+  if(feedbackOn)pulse(18);
+  else if(nativeVibration){try{navigator.vibrate(0)}catch{}}
+});
+document.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  const target=e.target.closest('#openCard,#random,#celebrate,#stage,.hit');
+  if(!target)return;
+  if(target.id==='celebrate'||target.dataset.fireworks)pulse([20,55,30,65,45]);
+  else if(target.id==='openCard'||target.id==='random')pulse([16,45,24]);
+  else pulse(14);
+},true);
 </script>
 </body>
 </html>
